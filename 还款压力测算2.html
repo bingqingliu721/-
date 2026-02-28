@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>还款压力测算</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .input-field {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+        .input-field:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+            outline: none;
+        }
+        .loan-card {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .year-header {
+            writing-mode: horizontal-tb;
+            min-width: 100px;
+        }
+        .total-row {
+            background: rgba(59, 130, 246, 0.15);
+            font-weight: 600;
+        }
+        .project-row:nth-child(even) {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .currency-input::-webkit-inner-spin-button,
+        .currency-input::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .delete-btn {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .loan-item:hover .delete-btn {
+            opacity: 1;
+        }
+        .file-input {
+            display: none;
+        }
+        #projectsContainer {
+            max-height: calc(100vh - 280px) !important;
+        }
+    </style>
+</head>
+<body class="text-slate-200 p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto space-y-6">
+        
+        <!-- Header -->
+        <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-2xl">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
+                        还款压力测算
+                    </h1>
+                </div>
+                <div class="flex gap-3 flex-wrap">
+                    <button onclick="app.downloadTemplate()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm font-medium border border-slate-600 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        下载模板
+                    </button>
+                    <label class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm font-medium border border-slate-600 flex items-center gap-2 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                        </svg>
+                        导入数据
+                        <input type="file" class="file-input" id="importFile" accept=".csv,.xlsx,.xls" onchange="app.importData(this)">
+                    </label>
+                    <button onclick="app.loadDemoData()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition text-sm font-medium border border-slate-600">
+                        示例数据
+                    </button>
+                    <button onclick="app.exportToExcel()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 transition text-sm font-medium shadow-lg shadow-blue-500/25 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        导出结果
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Left Panel: Input Section -->
+            <div class="lg:col-span-1 space-y-4">
+                
+                <!-- Add Project -->
+                <div class="glass-panel rounded-xl p-5">
+                    <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+                        新增项目
+                    </h2>
+                    <div class="flex gap-2">
+                        <input type="text" id="newProjectName" placeholder="输入项目名称..." 
+                               class="input-field flex-1 px-4 py-2 rounded-lg text-sm text-white placeholder-slate-500">
+                        <button onclick="app.addProject()" 
+                                class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition shadow-lg shadow-blue-500/20">
+                            新增
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Projects List with Loans -->
+                <div id="projectsContainer" class="space-y-4 overflow-y-auto pr-2">
+                    <!-- Dynamic content here -->
+                </div>
+
+            </div>
+
+            <!-- Right Panel: Matrix Table -->
+            <div class="lg:col-span-2">
+                <div class="glass-panel rounded-xl p-6 h-full overflow-hidden flex flex-col">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            年度还款矩阵
+                        </h2>
+                        <div class="flex gap-2 text-xs">
+                            <span class="px-3 py-1 rounded-full bg-slate-700/50 border border-slate-600">
+                                单位：万元
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto flex-1" id="matrixContainer">
+                        <div class="text-center py-20 text-slate-500">
+                            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <p>请添加项目和融资数据以生成矩阵</p>
+                            <p class="text-sm mt-2 text-slate-600">或使用上方"下载模板"批量导入</p>
+                        </div>
+                    </div>
+
+                    <!-- Summary Stats -->
+                    <div id="summaryStats" class="mt-6 pt-6 border-t border-slate-700/50 hidden">
+                        <div class="grid grid-cols-3 gap-4">
+                            <div class="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
+                                <div class="text-slate-400 text-xs mb-1">融资总额</div>
+                                <div class="text-2xl font-bold text-blue-400" id="totalPrincipal">0</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
+                                <div class="text-slate-400 text-xs mb-1">最高年度还款</div>
+                                <div class="text-2xl font-bold text-amber-400" id="maxAnnualPayment">0</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
+                                <div class="text-slate-400 text-xs mb-1">还款高峰年份</div>
+                                <div class="text-2xl font-bold text-emerald-400" id="peakYear">-</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart Section -->
+    <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-2xl mt-6 max-w-7xl mx-auto" id="chartSection" style="display: none;">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-lg font-semibold flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+                年度还款压力分布
+            </h2>
+            <div class="flex gap-2 text-xs">
+                <span class="px-3 py-1 rounded-full bg-slate-700/50 border border-slate-600">
+                    单位：万元
+                </span>
+            </div>
+        </div>
+        <div class="relative h-80 w-full">
+            <canvas id="repaymentChart"></canvas>
+        </div>
+    </div>
+
+   
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        class FinancingCalculator {
+            constructor() {
+                this.projects = [];
+                this.loanTypes = [
+                    { value: 'bond', label: '债券', color: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30', defaultTerm: 3 },
+                    { value: 'ma', label: '并购贷', color: 'bg-amber-500/20 text-amber-300 border-amber-500/30', defaultTerm: 7 },
+                    { value: 'increase', label: '增持贷', color: 'bg-rose-500/20 text-rose-300 border-rose-500/30', defaultTerm: 3 },
+                    { value: 'rnd', label: '研发贷', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30', defaultTerm: 3 },
+                    { value: 'fixed_asset', label: '固定资产贷款', color: 'bg-purple-500/20 text-purple-300 border-purple-500/30', defaultTerm: 3 },
+                    { value: 'working_capital', label: '流动资金贷款', color: 'bg-blue-500/20 text-blue-300 border-blue-500/30', defaultTerm: 1 }
+                ];
+                this.currentYear = new Date().getFullYear();
+                this.chart = null;
+                this.init();
+            }
+
+            init() {
+                this.renderProjects();
+                this.initChart();
+            }
+
+            initChart() {
+                const ctx = document.getElementById('repaymentChart');
+                if (!ctx) return;
+                
+                Chart.defaults.color = '#94a3b8';
+                Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
+                
+                this.chart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: [],
+                        datasets: [{
+                            label: '年度还款金额',
+                            data: [],
+                            backgroundColor: 'rgba(59, 130, 246, 0.6)',
+                            borderColor: 'rgba(59, 130, 246, 1)',
+                            borderWidth: 1,
+                            borderRadius: 4,
+                            hoverBackgroundColor: 'rgba(59, 130, 246, 0.8)'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                titleColor: '#e2e8f0',
+                                bodyColor: '#e2e8f0',
+                                borderColor: 'rgba(255, 255, 255, 0.1)',
+                                borderWidth: 1,
+                                padding: 12,
+                                callbacks: {
+                                    label: function(context) {
+                                        return '还款金额: ' + context.parsed.y.toLocaleString('zh-CN') + ' 万元';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.05)'
+                                },
+                                ticks: {
+                                    callback: function(value) {
+                                        return value >= 10000 ? (value/10000).toFixed(1) + '亿' : value;
+                                    }
+                                }
+                            },
+                            x: {
+                                grid: {
+                                    display: false
+                                }
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'index'
+                        }
+                    }
+                });
+            }
+
+            updateChart() {
+                const chartSection = document.getElementById('chartSection');
+                if (!chartSection) return;
+                
+                if (this.projects.length === 0) {
+                    chartSection.style.display = 'none';
+                    return;
+                }
+                
+                const { years, yearlyTotals } = this.calculateMatrix();
+                
+                const filteredYears = years.filter(y => y >= 2026);
+                const filteredTotals = filteredYears.map(y => yearlyTotals[y]);
+                
+                if (filteredYears.length === 0) {
+                    chartSection.style.display = 'none';
+                    return;
+                }
+                
+                chartSection.style.display = 'block';
+                
+                const maxValue = Math.max(...filteredTotals);
+                
+                const backgroundColors = filteredYears.map(year => {
+                    const value = yearlyTotals[year];
+                    if (value === maxValue && maxValue > 0) return 'rgba(245, 158, 11, 0.7)';
+                    return 'rgba(59, 130, 246, 0.6)';
+                });
+                
+                const borderColors = filteredYears.map(year => {
+                    const value = yearlyTotals[year];
+                    if (value === maxValue && maxValue > 0) return 'rgba(245, 158, 11, 1)';
+                    return 'rgba(59, 130, 246, 1)';
+                });
+                
+                if (this.chart) {
+                    this.chart.data.labels = filteredYears.map(y => y + '年');
+                    this.chart.data.datasets[0].data = filteredTotals;
+                    this.chart.data.datasets[0].backgroundColor = backgroundColors;
+                    this.chart.data.datasets[0].borderColor = borderColors;
+                    this.chart.update();
+                }
+            }
+
+            generateId() {
+                return 'id_' + Math.random().toString(36).substr(2, 9);
+            }
+
+            addProject() {
+                const input = document.getElementById('newProjectName');
+                const name = input.value.trim();
+                if (!name) {
+                    this.showToast('请输入项目名称', 'error');
+                    return;
+                }
+
+                const project = {
+                    id: this.generateId(),
+                    name: name,
+                    loans: []
+                };
+
+                this.projects.push(project);
+                input.value = '';
+                this.renderProjects();
+                this.renderMatrix();
+                this.showToast('项目添加成功');
+            }
+
+            removeProject(projectId) {
+                if (!confirm('确定要删除该项目及其所有融资记录吗？')) return;
+                this.projects = this.projects.filter(p => p.id !== projectId);
+                this.renderProjects();
+                this.renderMatrix();
+            }
+
+            addLoan(projectId) {
+                const project = this.projects.find(p => p.id === projectId);
+                if (!project) return;
+
+                const defaultType = this.loanTypes[0];
+                
+                const loan = {
+                    id: this.generateId(),
+                    type: defaultType.value,
+                    year: this.currentYear,
+                    term: defaultType.defaultTerm,
+                    amount: 0
+                };
+
+                project.loans.push(loan);
+                this.renderProjects();
+                this.renderMatrix();
+            }
+
+            removeLoan(projectId, loanId) {
+                const project = this.projects.find(p => p.id === projectId);
+                if (project) {
+                    project.loans = project.loans.filter(l => l.id !== loanId);
+                    this.renderProjects();
+                    this.renderMatrix();
+                }
+            }
+
+            updateLoan(projectId, loanId, field, value) {
+                const project = this.projects.find(p => p.id === projectId);
+                if (!project) return;
+                
+                const loan = project.loans.find(l => l.id === loanId);
+                if (!loan) return;
+
+                if (field === 'amount' || field === 'term' || field === 'year') {
+                    loan[field] = parseFloat(value) || 0;
+                } else if (field === 'type') {
+                    loan.type = value;
+                    const typeInfo = this.loanTypes.find(t => t.value === value);
+                    if (typeInfo) {
+                        loan.term = typeInfo.defaultTerm;
+                    }
+                }
+                
+                this.renderProjects();
+                this.renderMatrix();
+            }
+
+            getYearRange() {
+                if (this.projects.length === 0) return [];
+                
+                let minYear = 2026;
+                let maxYear = 2026;
+
+                this.projects.forEach(p => {
+                    p.loans.forEach(l => {
+                        const maturity = l.year + l.term;
+                        if (maturity > maxYear) maxYear = maturity;
+                    });
+                });
+
+                if (maxYear < 2026) maxYear = 2026;
+                maxYear = Math.max(maxYear, 2026 + 5);
+
+                const years = [];
+                for (let y = minYear; y <= maxYear; y++) {
+                    years.push(y);
+                }
+                return years;
+            }
+
+            calculateMatrix() {
+                const years = this.getYearRange();
+                const matrix = {};
+                let totalPrincipal = 0;
+
+                this.projects.forEach(project => {
+                    matrix[project.id] = {
+                        name: project.name,
+                        yearly: {},
+                        loans: []
+                    };
+
+                    years.forEach(y => matrix[project.id].yearly[y] = 0);
+
+                    project.loans.forEach(loan => {
+                        const maturityYear = loan.year + loan.term;
+                        totalPrincipal += loan.amount;
+                        
+                        if (years.includes(maturityYear)) {
+                            matrix[project.id].yearly[maturityYear] += loan.amount;
+                        }
+
+                        matrix[project.id].loans.push({
+                            ...loan,
+                            maturityYear,
+                            typeLabel: this.loanTypes.find(t => t.value === loan.type)?.label || loan.type
+                        });
+                    });
+                });
+
+                const yearlyTotals = {};
+                years.forEach(y => {
+                    yearlyTotals[y] = 0;
+                    Object.values(matrix).forEach(proj => {
+                        yearlyTotals[y] += proj.yearly[y];
+                    });
+                });
+
+                return { years, matrix, yearlyTotals, totalPrincipal };
+            }
+
+            renderProjects() {
+                const container = document.getElementById('projectsContainer');
+                
+                if (this.projects.length === 0) {
+                    container.innerHTML = `
+                        <div class="text-center py-8 text-slate-500 text-sm border-2 border-dashed border-slate-700 rounded-xl">
+                            暂无项目，请添加或导入
+                        </div>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = this.projects.map(project => `
+                    <div class="glass-panel rounded-xl p-4 loan-card border border-slate-700/50">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-semibold text-slate-200">${project.name}</h3>
+                            <button onclick="app.removeProject('${project.id}')" 
+                                    class="text-slate-500 hover:text-red-400 transition p-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            ${project.loans.map(loan => `
+                                <div class="loan-item bg-slate-800/50 rounded-lg p-3 border border-slate-700/50 relative group">
+                                    <button onclick="app.removeLoan('${project.id}', '${loan.id}')" 
+                                            class="delete-btn absolute -top-2 -right-2 bg-red-500/20 text-red-400 rounded-full p-1 hover:bg-red-500/30 transition">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                        </svg>
+                                    </button>
+                                    
+                                    <div class="grid grid-cols-2 gap-2 mb-2">
+                                        <select onchange="app.updateLoan('${project.id}', '${loan.id}', 'type', this.value)"
+                                                class="input-field text-xs rounded px-2 py-1.5 text-slate-300">
+                                            ${this.loanTypes.map(t => `
+                                                <option value="${t.value}" ${loan.type === t.value ? 'selected' : ''}>${t.label}</option>
+                                            `).join('')}
+                                        </select>
+                                        <input type="number" value="${loan.amount}" placeholder="金额"
+                                               onchange="app.updateLoan('${project.id}', '${loan.id}', 'amount', this.value)"
+                                               class="input-field text-xs rounded px-2 py-1.5 text-slate-300 currency-input">
+                                    </div>
+                                    
+                                    <div class="grid grid-cols-2 gap-2 text-xs">
+                                        <div class="flex items-center gap-1">
+                                            <span class="text-slate-500">提款:</span>
+                                            <input type="number" value="${loan.year}" 
+                                                   onchange="app.updateLoan('${project.id}', '${loan.id}', 'year', this.value)"
+                                                   class="input-field w-16 rounded px-1 py-0.5 text-center text-slate-300">
+                                        </div>
+                                        <div class="flex items-center gap-1">
+                                            <span class="text-slate-500">期限:</span>
+                                            <input type="number" value="${loan.term}" min="1"
+                                                   onchange="app.updateLoan('${project.id}', '${loan.id}', 'term', this.value)"
+                                                   class="input-field w-12 rounded px-1 py-0.5 text-center text-slate-300">
+                                            <span class="text-slate-500">年</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="mt-2 text-xs text-slate-500 flex justify-between">
+                                        <span>到期: ${loan.year + loan.term}年</span>
+                                        <span class="${this.getLoanTypeColor(loan.type)} px-1.5 py-0.5 rounded text-[10px]">
+                                            ${this.loanTypes.find(t => t.value === loan.type)?.label}
+                                        </span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        
+                        <button onclick="app.addLoan('${project.id}')" 
+                                class="mt-3 w-full py-2 rounded-lg border border-dashed border-slate-600 text-slate-400 hover:border-blue-500 hover:text-blue-400 hover:bg-blue-500/5 transition text-sm flex items-center justify-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                            </svg>
+                            添加融资
+                        </button>
+                    </div>
+                `).join('');
+            }
+
+            getLoanTypeColor(type) {
+                const typeInfo = this.loanTypes.find(t => t.value === type);
+                return typeInfo ? typeInfo.color : 'bg-slate-700 text-slate-300';
+            }
+
+            renderMatrix() {
+                const { years, matrix, yearlyTotals, totalPrincipal } = this.calculateMatrix();
+                const container = document.getElementById('matrixContainer');
+                const summaryStats = document.getElementById('summaryStats');
+
+                if (this.projects.length === 0 || Object.keys(matrix).length === 0) {
+                    container.innerHTML = `
+                        <div class="text-center py-20 text-slate-500">
+                            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <p>请添加项目和融资数据以生成矩阵</p>
+                            <p class="text-sm mt-2 text-slate-600">或使用上方"下载模板"批量导入</p>
+                        </div>
+                    `;
+                    summaryStats.classList.add('hidden');
+                    this.updateChart();
+                    return;
+                }
+
+                summaryStats.classList.remove('hidden');
+
+                const maxPayment = Math.max(...Object.values(yearlyTotals));
+                const peakYear = Object.entries(yearlyTotals).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+                
+                document.getElementById('totalPrincipal').textContent = this.formatNumber(totalPrincipal);
+                document.getElementById('maxAnnualPayment').textContent = this.formatNumber(maxPayment);
+                document.getElementById('peakYear').textContent = peakYear;
+
+                let html = `
+                    <table class="w-full text-sm border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700">
+                                <th class="text-left p-3 font-semibold text-slate-300 sticky left-0 bg-slate-900/90 backdrop-blur z-10 min-w-[140px]">
+                                    项目 / 年份
+                                </th>
+                                ${years.map(year => `
+                                    <th class="p-3 text-center font-semibold text-slate-300 min-w-[90px]">
+                                        ${year}
+                                    </th>
+                                `).join('')}
+                                <th class="p-3 text-right font-semibold text-slate-400">合计</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                Object.entries(matrix).forEach(([projId, proj]) => {
+                    const projectTotal = Object.values(proj.yearly).reduce((a, b) => a + b, 0);
+                    
+                    html += `
+                        <tr class="project-row border-b border-slate-800 hover:bg-slate-800/30 transition">
+                            <td class="p-3 font-medium text-slate-200 sticky left-0 bg-slate-900/90 backdrop-blur z-10 border-r border-slate-800">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-2 h-2 rounded-full bg-blue-500"></div>
+                                    ${proj.name}
+                                </div>
+                                <div class="text-xs text-slate-500 mt-1">${proj.loans.length}笔融资</div>
+                            </td>
+                            ${years.map(year => {
+                                const amount = proj.yearly[year] || 0;
+                                const hasData = amount > 0;
+                                return `
+                                    <td class="p-3 text-center ${hasData ? 'bg-blue-500/5' : ''} relative group">
+                                        ${hasData ? `
+                                            <div class="font-mono font-medium text-slate-300">
+                                                ${this.formatNumber(amount)}
+                                            </div>
+                                            <div class="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500/50 transform scale-x-0 group-hover:scale-x-100 transition-transform"></div>
+                                        ` : '<span class="text-slate-700">-</span>'}
+                                    </td>
+                                `;
+                            }).join('')}
+                            <td class="p-3 text-right font-mono font-semibold text-slate-300 border-l border-slate-800">
+                                ${this.formatNumber(projectTotal)}
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                        <tr class="total-row border-t-2 border-blue-500/30">
+                            <td class="p-3 font-bold text-slate-200 sticky left-0 bg-slate-900/95 backdrop-blur z-10">
+                                年度合计
+                            </td>
+                            ${years.map(year => `
+                                <td class="p-3 text-center font-mono font-bold text-blue-400">
+                                    ${yearlyTotals[year] > 0 ? this.formatNumber(yearlyTotals[year]) : '-'}
+                                </td>
+                            `).join('')}
+                            <td class="p-3 text-right font-mono font-bold text-emerald-400 border-l border-blue-500/30">
+                                ${this.formatNumber(totalPrincipal)}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                `;
+
+                container.innerHTML = html;
+                this.updateChart();
+            }
+
+            formatNumber(num) {
+                if (num === 0) return '0';
+                return num.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+            }
+
+            downloadTemplate() {
+                let csvContent = '\uFEFF';
+                
+                csvContent += '还款压力测算 - 数据导入模板\n';
+                csvContent += '说明：请按以下格式填写数据，融资种类必须从下方列表中选择\n';
+                csvContent += '可用融资种类：债券,并购贷,增持贷,研发贷,固定资产贷款,流动资金贷款\n\n';
+                
+                csvContent += '项目名称,融资种类,提款年份,借款期限(年),融资金额(万元)\n';
+                
+                csvContent += '新能源生产基地,债券,2023,3,80000\n';
+                csvContent += '新能源生产基地,固定资产贷款,2023,3,50000\n';
+                csvContent += '研发中心扩建,研发贷,2024,3,15000\n';
+                csvContent += '并购项目A,并购贷,2023,7,120000\n';
+                
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                const url = URL.createObjectURL(blob);
+                
+                link.setAttribute('href', url);
+                link.setAttribute('download', `还款压力测算模板_${new Date().toISOString().slice(0,10)}.csv`);
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                this.showToast('模板已下载，请按格式填写后导入');
+            }
+
+            importData(input) {
+                const file = input.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const content = e.target.result;
+                        this.parseImportData(content);
+                        input.value = '';
+                    } catch (error) {
+                        this.showToast('导入失败：' + error.message, 'error');
+                        input.value = '';
+                    }
+                };
+                reader.readAsText(file);
+            }
+
+            parseImportData(content) {
+                const lines = content.split('\n').filter(line => line.trim());
+                const projects = [];
+                const projectMap = new Map();
+                
+                let dataStarted = false;
+                
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    
+                    if (line.startsWith('还款压力') || line.startsWith('说明：') || line.startsWith('可用融资') || line === '') continue;
+                    
+                    if (line.includes('项目名称') && line.includes('融资种类')) {
+                        dataStarted = true;
+                        continue;
+                    }
+                    
+                    if (!dataStarted) continue;
+                    
+                    const cols = line.split(',').map(col => col.trim());
+                    if (cols.length < 5) continue;
+                    
+                    const [projectName, loanTypeLabel, yearStr, termStr, amountStr] = cols;
+                    
+                    if (!projectName || !loanTypeLabel) continue;
+                    
+                    const typeInfo = this.loanTypes.find(t => t.label === loanTypeLabel);
+                    if (!typeInfo) {
+                        console.warn(`未知的融资种类：${loanTypeLabel}，已跳过`);
+                        continue;
+                    }
+                    
+                    if (!projectMap.has(projectName)) {
+                        const project = {
+                            id: this.generateId(),
+                            name: projectName,
+                            loans: []
+                        };
+                        projectMap.set(projectName, project);
+                        projects.push(project);
+                    }
+                    
+                    const project = projectMap.get(projectName);
+                    project.loans.push({
+                        id: this.generateId(),
+                        type: typeInfo.value,
+                        year: parseInt(yearStr) || this.currentYear,
+                        term: parseInt(termStr) || typeInfo.defaultTerm,
+                        amount: parseFloat(amountStr.replace(/,/g, '').replace(/"/g, '')) || 0
+                    });
+                }
+                
+                if (projects.length === 0) {
+                    throw new Error('未找到有效数据，请检查文件格式');
+                }
+                
+                if (this.projects.length > 0) {
+                    if (confirm('是否覆盖现有数据？点击"确定"覆盖，"取消"则追加导入')) {
+                        this.projects = projects;
+                    } else {
+                        this.projects = [...this.projects, ...projects];
+                    }
+                } else {
+                    this.projects = projects;
+                }
+                
+                this.renderProjects();
+                this.renderMatrix();
+                this.showToast(`成功导入 ${projects.length} 个项目`);
+            }
+
+            loadDemoData() {
+                this.projects = [
+                    {
+                        id: this.generateId(),
+                        name: '新能源生产基地',
+                        loans: [
+                            { id: this.generateId(), type: 'bond', year: 2023, term: 3, amount: 80000 },
+                            { id: this.generateId(), type: 'fixed_asset', year: 2023, term: 3, amount: 50000 },
+                            { id: this.generateId(), type: 'working_capital', year: 2024, term: 1, amount: 20000 }
+                        ]
+                    },
+                    {
+                        id: this.generateId(),
+                        name: '研发中心扩建',
+                        loans: [
+                            { id: this.generateId(), type: 'rnd', year: 2024, term: 3, amount: 15000 },
+                            { id: this.generateId(), type: 'ma', year: 2025, term: 7, amount: 30000 }
+                        ]
+                    },
+                    {
+                        id: this.generateId(),
+                        name: '并购项目A',
+                        loans: [
+                            { id: this.generateId(), type: 'ma', year: 2023, term: 7, amount: 120000 },
+                            { id: this.generateId(), type: 'increase', year: 2024, term: 3, amount: 25000 }
+                        ]
+                    }
+                ];
+                this.renderProjects();
+                this.renderMatrix();
+                this.showToast('示例数据已加载');
+            }
+
+            exportToExcel() {
+                const { years, matrix, yearlyTotals, totalPrincipal } = this.calculateMatrix();
+                
+                if (this.projects.length === 0) {
+                    this.showToast('没有数据可导出', 'error');
+                    return;
+                }
+
+                let csvContent = '\uFEFF';
+                
+                csvContent += '还款压力测算表\n';
+                csvContent += `生成时间,${new Date().toLocaleString('zh-CN')}\n`;
+                csvContent += `单位,万元\n\n`;
+                
+                let headerRow = ['项目 / 年份', ...years.map(String), '合计'];
+                csvContent += headerRow.join(',') + '\n';
+                
+                Object.entries(matrix).forEach(([projId, proj]) => {
+                    const projectTotal = Object.values(proj.yearly).reduce((a, b) => a + b, 0);
+                    let row = [proj.name];
+                    
+                    years.forEach(year => {
+                        const amount = proj.yearly[year] || 0;
+                        row.push(amount > 0 ? amount.toString() : '');
+                    });
+                    
+                    row.push(projectTotal.toString());
+                    csvContent += row.join(',') + '\n';
+                });
+                
+                let totalRow = ['年度合计'];
+                years.forEach(year => {
+                    const amount = yearlyTotals[year] || 0;
+                    totalRow.push(amount > 0 ? amount.toString() : '');
+                });
+                totalRow.push(totalPrincipal.toString());
+                csvContent += totalRow.join(',') + '\n\n';
+                
+                csvContent += '\n融资明细\n';
+                csvContent += '项目名称,融资种类,提款年份,期限(年),到期年份,金额(万元)\n';
+                
+                this.projects.forEach(project => {
+                    project.loans.forEach(loan => {
+                        const typeLabel = this.loanTypes.find(t => t.value === loan.type)?.label || loan.type;
+                        const maturityYear = loan.year + loan.term;
+                        csvContent += [
+                            project.name,
+                            typeLabel,
+                            loan.year,
+                            loan.term,
+                            maturityYear,
+                            loan.amount
+                        ].join(',') + '\n';
+                    });
+                });
+                
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                const url = URL.createObjectURL(blob);
+                
+                link.setAttribute('href', url);
+                link.setAttribute('download', `还款压力测算结果_${new Date().toISOString().slice(0,10)}.csv`);
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                this.showToast('Excel文件已导出（CSV格式）');
+            }
+
+            showToast(message, type = 'success') {
+                const toast = document.createElement('div');
+                toast.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-xl transform transition-all duration-300 translate-y-[-100%] opacity-0 z-50 ${
+                    type === 'error' ? 'bg-red-500/90 text-white' : 'bg-emerald-500/90 text-white'
+                }`;
+                toast.textContent = message;
+                document.body.appendChild(toast);
+                
+                setTimeout(() => {
+                    toast.classList.remove('translate-y-[-100%]', 'opacity-0');
+                }, 100);
+                
+                setTimeout(() => {
+                    toast.classList.add('translate-y-[-100%]', 'opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3000);
+            }
+        }
+
+        const app = new FinancingCalculator();
+    </script>
+</body>
+</html>
